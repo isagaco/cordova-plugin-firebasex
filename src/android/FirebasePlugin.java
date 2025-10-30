@@ -4094,8 +4094,13 @@ public class FirebasePlugin extends CordovaPlugin {
         @Override
         public void onSuccess(AuthResult authResult) {
             Log.d(TAG, "AuthResult:onSuccess:" + authResult);
-            if (FirebasePlugin.instance.authResultCallbackContext != null) {
-                FirebasePlugin.instance.handleAuthResultSuccess(FirebasePlugin.instance.authResultCallbackContext);
+            FirebasePlugin plugin = FirebasePlugin.instance;
+            if (plugin == null) {
+                Log.w(TAG, "Plugin instance is null in AuthResultOnSuccessListener");
+                return;
+            }
+            if (plugin.authResultCallbackContext != null) {
+                plugin.handleAuthResultSuccess(plugin.authResultCallbackContext);
             }
         }
     }
@@ -4104,8 +4109,13 @@ public class FirebasePlugin extends CordovaPlugin {
         @Override
         public void onFailure(@NonNull Exception e) {
             Log.w(TAG, "AuthResult:onFailure", e);
-            if (FirebasePlugin.instance.authResultCallbackContext != null) {
-                FirebasePlugin.instance.handleAuthResultFailure(FirebasePlugin.instance.authResultCallbackContext, e);
+            FirebasePlugin plugin = FirebasePlugin.instance;
+            if (plugin == null) {
+                Log.w(TAG, "Plugin instance is null in AuthResultOnFailureListener");
+                return;
+            }
+            if (plugin.authResultCallbackContext != null) {
+                plugin.handleAuthResultFailure(plugin.authResultCallbackContext, e);
             }
         }
     }
@@ -4119,7 +4129,12 @@ public class FirebasePlugin extends CordovaPlugin {
 
         @Override
         public void onComplete(@NonNull Task<AuthResult> task) {
-            FirebasePlugin.instance.handleAuthTaskOutcome(task, callbackContext);
+            FirebasePlugin plugin = FirebasePlugin.instance;
+            if (plugin == null) {
+                Log.w(TAG, "Plugin instance is null in AuthResultOnCompleteListener");
+                return;
+            }
+            plugin.handleAuthTaskOutcome(task, callbackContext);
         }
     }
 
@@ -4127,11 +4142,16 @@ public class FirebasePlugin extends CordovaPlugin {
         @Override
         public void onAuthStateChanged(@NonNull FirebaseAuth firebaseAuth) {
             try {
-                if (!FirebasePlugin.instance.authStateChangeListenerInitialized) {
-                    FirebasePlugin.instance.authStateChangeListenerInitialized = true;
+                FirebasePlugin plugin = FirebasePlugin.instance;
+                if (plugin == null) {
+                    Log.w(TAG, "Plugin instance is null in AuthStateListener");
+                    return;
+                }
+                if (!plugin.authStateChangeListenerInitialized) {
+                    plugin.authStateChangeListenerInitialized = true;
                 } else {
                     FirebaseUser user = firebaseAuth.getCurrentUser();
-                    FirebasePlugin.instance.executeGlobalJavascript(JS_GLOBAL_NAMESPACE + "_onAuthStateChange(" + (user != null ? "true" : "false") + ")");
+                    plugin.executeGlobalJavascript(JS_GLOBAL_NAMESPACE + "_onAuthStateChange(" + (user != null ? "true" : "false") + ")");
                 }
             } catch (Exception e) {
                 handleExceptionWithoutContext(e);
@@ -4163,27 +4183,45 @@ public class FirebasePlugin extends CordovaPlugin {
                 user.getIdToken(true).addOnSuccessListener(new OnSuccessListener<GetTokenResult>() {
                     @Override
                     public void onSuccess(GetTokenResult result) {
+                        // Capture the plugin reference to avoid NPE if plugin is destroyed during async callback
+                        FirebasePlugin capturedPlugin = plugin;
+                        if (capturedPlugin == null) {
+                            Log.w(TAG, "Plugin instance is null in IdTokenListener callback");
+                            return;
+                        }
                         try {
                             String idToken = result.getToken();
-                            if (idToken != null && idToken.equals(instance.currentIdToken)) {
+                            if (idToken != null && idToken.equals(capturedPlugin.currentIdToken)) {
                                 return;
                             }
-                            instance.currentIdToken = idToken;
+                            capturedPlugin.currentIdToken = idToken;
                             String providerId = result.getSignInProvider();
-                            FirebasePlugin.instance.executeGlobalJavascript(JS_GLOBAL_NAMESPACE + "_onAuthIdTokenChange({\"idToken\":\"" + idToken + "\",\"providerId\":\"" + providerId + "\"})");
+                            capturedPlugin.executeGlobalJavascript(JS_GLOBAL_NAMESPACE + "_onAuthIdTokenChange({\"idToken\":\"" + idToken + "\",\"providerId\":\"" + providerId + "\"})");
                         } catch (Exception e) {
-                            FirebasePlugin.instance.executeGlobalJavascript(JS_GLOBAL_NAMESPACE + "_onAuthIdTokenChange()");
+                            capturedPlugin.executeGlobalJavascript(JS_GLOBAL_NAMESPACE + "_onAuthIdTokenChange()");
                         }
                     }
 
                 }).addOnFailureListener(new OnFailureListener() {
                     @Override
                     public void onFailure(@NonNull Exception e) {
-                        FirebasePlugin.instance.executeGlobalJavascript(JS_GLOBAL_NAMESPACE + "_onAuthIdTokenChange()");
+                        // Capture the plugin reference to avoid NPE if plugin is destroyed during async callback
+                        FirebasePlugin capturedPlugin = plugin;
+                        if (capturedPlugin == null) {
+                            Log.w(TAG, "Plugin instance is null in IdTokenListener failure callback");
+                            return;
+                        }
+                        capturedPlugin.executeGlobalJavascript(JS_GLOBAL_NAMESPACE + "_onAuthIdTokenChange()");
                     }
                 });
             } catch (Exception e) {
-                FirebasePlugin.instance.executeGlobalJavascript(JS_GLOBAL_NAMESPACE + "_onAuthIdTokenChange()");
+                // Capture the plugin reference to avoid NPE if plugin is destroyed
+                FirebasePlugin capturedPlugin = plugin;
+                if (capturedPlugin == null) {
+                    Log.w(TAG, "Plugin instance is null in IdTokenListener exception handler");
+                    return;
+                }
+                capturedPlugin.executeGlobalJavascript(JS_GLOBAL_NAMESPACE + "_onAuthIdTokenChange()");
             }
         }
     }
